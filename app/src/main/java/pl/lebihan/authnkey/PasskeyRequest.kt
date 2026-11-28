@@ -1,6 +1,10 @@
 package pl.lebihan.authnkey
 
 import android.content.Intent
+import android.os.Parcelable
+import android.service.credentials.CreateCredentialRequest
+import android.service.credentials.CredentialProviderService
+import android.service.credentials.GetCredentialRequest
 import androidx.credentials.CreatePublicKeyCredentialRequest
 import androidx.credentials.CreatePublicKeyCredentialResponse
 import androidx.credentials.GetCredentialResponse
@@ -21,6 +25,11 @@ internal sealed class PasskeyRequest(
     val callingAppInfo: CallingAppInfo,
     /** The clientDataHash a privileged caller computed itself, if any. */
     val clientDataHash: ByteArray?,
+    /**
+     * The origin the caller set, if any. Android only allows this for apps that declare
+     * CREDENTIAL_MANAGER_SET_ORIGIN.
+     */
+    val origin: String?,
 ) {
     abstract val rpId: String
     abstract val userVerification: UserVerification
@@ -33,8 +42,8 @@ internal sealed class PasskeyRequest(
     /** The activity result when the user cancels. */
     abstract fun cancelledResult(): Intent
 
-    class Create(json: JSONObject, callingAppInfo: CallingAppInfo, clientDataHash: ByteArray?) :
-        PasskeyRequest(json, callingAppInfo, clientDataHash) {
+    class Create(json: JSONObject, callingAppInfo: CallingAppInfo, clientDataHash: ByteArray?, origin: String?) :
+        PasskeyRequest(json, callingAppInfo, clientDataHash, origin) {
 
         override val rpId: String get() = json.getJSONObject("rp").getString("id")
         override val userVerification get() = UserVerification.fromString(
@@ -51,8 +60,8 @@ internal sealed class PasskeyRequest(
         }
     }
 
-    class Get(json: JSONObject, callingAppInfo: CallingAppInfo, clientDataHash: ByteArray?) :
-        PasskeyRequest(json, callingAppInfo, clientDataHash) {
+    class Get(json: JSONObject, callingAppInfo: CallingAppInfo, clientDataHash: ByteArray?, origin: String?) :
+        PasskeyRequest(json, callingAppInfo, clientDataHash, origin) {
 
         override val rpId: String get() = json.getString("rpId")
         override val userVerification get() = UserVerification.fromString(
@@ -73,19 +82,35 @@ internal sealed class PasskeyRequest(
     }
 
     companion object {
-        fun from(request: ProviderCreateCredentialRequest): Create {
+        fun from(request: ProviderCreateCredentialRequest, intent: Intent): Create {
             val publicKeyRequest = request.callingRequest as? CreatePublicKeyCredentialRequest
                 ?: throw IllegalArgumentException("Not a passkey creation request")
-            return Create(JSONObject(publicKeyRequest.requestJson), request.callingAppInfo, publicKeyRequest.clientDataHash)
+            return Create(
+                JSONObject(publicKeyRequest.requestJson),
+                request.callingAppInfo,
+                publicKeyRequest.clientDataHash,
+                intent.parcelableExtra<CreateCredentialRequest>(CredentialProviderService.EXTRA_CREATE_CREDENTIAL_REQUEST)
+                    ?.callingAppInfo?.origin,
+            )
         }
 
-        fun from(request: ProviderGetCredentialRequest): Get {
+        fun from(request: ProviderGetCredentialRequest, intent: Intent): Get {
             val option = request.credentialOptions.filterIsInstance<GetPublicKeyCredentialOption>().firstOrNull()
                 ?: throw IllegalArgumentException("No passkey option in the request")
-            return Get(JSONObject(option.requestJson), request.callingAppInfo, option.clientDataHash)
+            return Get(
+                JSONObject(option.requestJson),
+                request.callingAppInfo,
+                option.clientDataHash,
+                intent.parcelableExtra<GetCredentialRequest>(CredentialProviderService.EXTRA_GET_CREDENTIAL_REQUEST)
+                    ?.callingAppInfo?.origin,
+            )
         }
     }
 }
+
+/** Typed [Intent.getParcelableExtra]. */
+private inline fun <reified T : Parcelable> Intent.parcelableExtra(name: String): T? =
+    getParcelableExtra(name, T::class.java)
 
 internal enum class UserVerification {
     REQUIRED,

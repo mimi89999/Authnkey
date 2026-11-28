@@ -208,8 +208,8 @@ class CredentialProviderActivity : AppCompatActivity() {
         val getRequest = PendingIntentHandler.retrieveProviderGetCredentialRequest(intent)
         request = try {
             when {
-                createRequest != null -> PasskeyRequest.from(createRequest)
-                getRequest != null -> PasskeyRequest.from(getRequest)
+                createRequest != null -> PasskeyRequest.from(createRequest, intent)
+                getRequest != null -> PasskeyRequest.from(getRequest, intent)
                 else -> throw IllegalArgumentException("No passkey request in the intent")
             }
         } catch (e: Exception) {
@@ -1409,24 +1409,13 @@ class CredentialProviderActivity : AppCompatActivity() {
 
     /**
      * Compute the origin for clientDataJSON.
-     * For privileged apps (browsers), use their provided origin via the allowlist.
-     * For regular Android apps, compute from the signing certificate.
+     * Apps that set an origin (browsers) use the provided origin.
+     * Other apps get an origin derived from their signing certificate.
      */
     private fun computeOrigin(): String {
-        val appInfo = request.callingAppInfo
+        request.origin?.let { return it.removeSuffix("/") }
 
-        // Try to get origin using the privileged apps allowlist (for browsers)
-        try {
-            val allowlist = loadPrivilegedAllowlist()
-            if (allowlist != null) {
-                val origin = appInfo.getOrigin(allowlist)
-                if (origin != null) {
-                    return origin.removeSuffix("/")
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to get privileged origin", e)
-        }
+        val appInfo = request.callingAppInfo
 
         // For regular Android apps, compute origin from signing certificate
         return try {
@@ -1438,15 +1427,6 @@ class CredentialProviderActivity : AppCompatActivity() {
         } catch (e: Exception) {
             Log.e(TAG, "Failed to compute origin", e)
             "android:apk-key-hash:${appInfo.packageName}"
-        }
-    }
-
-    private fun loadPrivilegedAllowlist(): String? {
-        return try {
-            resources.openRawResource(R.raw.privileged_apps).bufferedReader().use { it.readText() }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to load privileged apps allowlist", e)
-            null
         }
     }
 

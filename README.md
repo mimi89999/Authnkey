@@ -31,6 +31,14 @@ Additionally, Android's FIDO2 support depends on Google Play Services. Authnkey 
 2. Enable Authnkey in Settings → Passwords & accounts → Passwords, passkeys, and data services
 3. When a site or app requests a passkey, select "Security Key" from the credential provider options
 
+## Security model
+
+Any app can request a passkey for any website. By default, the origin is derived from the requesting app's signing certificate, so websites that properly validate the origin will reject requests from unauthorized apps.
+
+Apps declaring the `CREDENTIAL_MANAGER_SET_ORIGIN` permission, such as web browsers, can specify the origin themselves. Any app can request this permission without explicit user approval.
+
+Android's sign-in sheet shows the requesting app and the website. Check both and only proceed with apps you trust.
+
 ## Building
 
 ```
