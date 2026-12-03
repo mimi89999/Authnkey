@@ -213,4 +213,10 @@
     <string name="instruction_usb_permission_denied_no_nfc">USB-tilladelse nægtet. Prøv igen.</string>
     <string name="hint_nfc_off">NFC er slukket</string>
     <string name="action_turn_on_nfc">Tænd</string>
+    <string name="error_enumerate_credentials">Kunne ikke hente sikkerhedsnøgle for %1$s: %2$s</string>
+    <string name="credentials_search_no_results">Ingen matchende legitimationsoplysninger</string>
+    <string name="credential_progress_rp_count">Websted %1$d af %2$d</string>
+    <string name="credential_progress_title">Henter sikkerhedsnøgler</string>
+    <string name="credential_progress_hold_key">Hold din sikkerhedsnøgle mod bagsiden af telefonen.</string>
+    <string name="credentials_search_hint">Søg websted eller konto</string>
 </resources>
