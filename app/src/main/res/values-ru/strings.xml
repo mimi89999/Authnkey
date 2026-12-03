@@ -28,7 +28,7 @@
     <string name="pin_too_short">ПИН-код должен быть не менее %1$d символов</string>
     <string name="pin_retries_remaining">Введите ПИН-код (осталось %1$d попыток)</string>
     <string name="error_format">%1$s\n\nПовторите попытку или отмените</string>
-    <string name="error_retry_format">%1$s\n\nПопробуй ещё раз</string>
+    <string name="error_retry_format">%1$s\n\nПопробуйте ещё раз</string>
     <string name="error_user_cancelled">Прервано пользователем</string>
     <string name="error_no_request">Не найдено правильного запроса</string>
     <string name="error_generic">Ошибка: %1$s</string>
@@ -111,7 +111,7 @@
     <string name="credential_delete_error">Не удалось удалить: %1$s</string>
     <string name="device_info_option_clientPin">ПИН-код клиента</string>
     <string name="credential_detail_username">Имя пользователя</string>
-    <string name="device_info_option_makeCredUvNotRqd">Создание учетной записи без требования пользовательской верификации</string>
+    <string name="device_info_option_makeCredUvNotRqd">Создать Учётную запись без требования проверки пользователя</string>
     <string name="device_info_option_authnrCfg">Конфигурация аутентификатора</string>
     <string name="device_info_option_credentialMgmtPreview">Управление учётными данными (Предпросмотр)</string>
     <string name="device_info_option_setMinPINLength">Установить минимальную длину ПИН-кода</string>
@@ -213,4 +213,10 @@
     <string name="action_turn_on_nfc">Включить</string>
     <string name="hint_nfc_off">NFC выключен</string>
     <string name="instruction_no_transport">Нет доступного способа подключения</string>
+    <string name="error_enumerate_credentials">Не удалось загрузить учётные данные для %1$s: %2$s</string>
+    <string name="credentials_search_no_results">Нет совпадений</string>
+    <string name="credential_progress_rp_count">Страница %1$d из %2$d</string>
+    <string name="credential_progress_title">Считывание учётных данных</string>
+    <string name="credential_progress_hold_key">Приложите ключ безопасности к тыльной части телефона.</string>
+    <string name="credentials_search_hint">Поиск сайта или учётной записи</string>
 </resources>
