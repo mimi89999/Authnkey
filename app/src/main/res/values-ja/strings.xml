@@ -218,4 +218,5 @@
     <string name="getting_metadata">認証情報のメタデータを取得中…</string>
     <string name="nfc_error">NFCエラー: %1$s</string>
     <string name="instruction_signing_in">ログイン中…</string>
+    <string name="btn_enable"></string>
 </resources>
