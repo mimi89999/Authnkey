@@ -216,4 +216,5 @@
     <string name="instruction_usb_permission_denied_no_nfc"></string>
     <string name="hint_nfc_off"></string>
     <string name="action_turn_on_nfc"></string>
+    <string name="app_name">Authnkey</string>
 </resources>
