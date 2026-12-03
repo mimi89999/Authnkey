@@ -218,4 +218,5 @@
     <string name="credential_progress_hold_key"></string>
     <string name="pin_set_success_title"></string>
     <string name="enumerating_rps"></string>
+    <string name="btn_enable"></string>
 </resources>
