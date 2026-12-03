@@ -218,4 +218,5 @@
     <string name="error_pin_blocked"></string>
     <string name="drag_handle_desc"></string>
     <string name="changing_pin"></string>
+    <string name="btn_enable"></string>
 </resources>
