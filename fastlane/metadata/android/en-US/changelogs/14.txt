@@ -1,0 +1,8 @@
+- Add a search field to credential lists with more than 10 entries
+- Work with any browser or app allowed to sign in on behalf of websites
+- Support PRF when signing in with a phone over hybrid
+- Report PRF support only when the key confirms it
+- Only offer the fingerprint for listing passkeys on keys that support it
+- Don't resend a wrong PIN after an error
+- Handle malformed responses from security keys more safely
+- Fix several crashes
