@@ -951,6 +951,11 @@ class CredentialProviderActivity : AppCompatActivity() {
             )
         }
 
+        val maxCredentialIdLength =
+            ctapSession?.deviceInfo?.maxCredentialIdLength ?: Int.MAX_VALUE
+
+        val supportedExcludeList = excludeList.filter { it.id.size <= maxCredentialIdLength }
+
         // Build and send command
         val command = FidoCommands.buildMakeCredential(
             clientDataHash = clientData.hash,
@@ -960,7 +965,7 @@ class CredentialProviderActivity : AppCompatActivity() {
             userName = userName,
             userDisplayName = userDisplayName,
             pubKeyCredParams = pubKeyCredParams,
-            excludeList = excludeList.ifEmpty { null },
+            excludeList = supportedExcludeList.ifEmpty { null },
             requireResidentKey = residentKey.requiresResidentKey(),
             uvMode = fidoUvMode,
             extensions = ctapExtensions.ifEmpty { null },
@@ -1162,16 +1167,26 @@ class CredentialProviderActivity : AppCompatActivity() {
             )
         }
 
+        val maxCredentialIdLength =
+            ctapSession?.deviceInfo?.maxCredentialIdLength ?: Int.MAX_VALUE
+
+        val supportedAllowList = allowList.filter { it.id.size <= maxCredentialIdLength }
+
+        // Sending an empty allow list would turn this into a discoverable request
+        if (allowList.isNotEmpty() && supportedAllowList.isEmpty()) {
+            throw AuthnkeyError.NoSupportedCredentials()
+        }
+
         val maxCredentialCountInList =
             ctapSession?.deviceInfo?.maxCredentialCountInList ?: Int.MAX_VALUE
 
-        val effectiveAllowList = if (allowList.size > maxCredentialCountInList) {
-            allowList.filterNot { cred ->
+        val effectiveAllowList = if (supportedAllowList.size > maxCredentialCountInList) {
+            supportedAllowList.filterNot { cred ->
                 TransportType.INTERNAL in cred.transports &&
                         TransportType.USB !in cred.transports &&
                         TransportType.NFC !in cred.transports
-            }.ifEmpty { allowList }
-        } else allowList
+            }.ifEmpty { supportedAllowList }
+        } else supportedAllowList
 
         // Build and send command
         val command = FidoCommands.buildGetAssertion(

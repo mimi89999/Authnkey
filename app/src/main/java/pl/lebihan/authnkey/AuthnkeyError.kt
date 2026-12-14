@@ -15,6 +15,7 @@ sealed class AuthnkeyError(message: String) : Exception(message) {
     class UserVerificationRequiredNoPin : AuthnkeyError("User verification required but no PIN set")
     class PinNotSupportedForOperation : AuthnkeyError("PIN cannot be used for this operation")
     class PinBlocked : AuthnkeyError("PIN is blocked")
+    class NoSupportedCredentials : AuthnkeyError("No allowed credential is supported by the key")
 
     // On-device UV errors
     class UvBlocked : AuthnkeyError("Biometric verification is blocked")
