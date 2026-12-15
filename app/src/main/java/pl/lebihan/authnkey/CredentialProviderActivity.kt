@@ -956,6 +956,20 @@ class CredentialProviderActivity : AppCompatActivity() {
 
         val supportedExcludeList = excludeList.filter { it.id.size <= maxCredentialIdLength }
 
+        val maxCredentialCountInList =
+            ctapSession?.deviceInfo?.maxCredentialCountInList ?: DEFAULT_MAX_CREDENTIAL_COUNT
+        val maxIdBytes =
+            (ctapSession?.deviceInfo?.maxMsgSize ?: DEFAULT_MAX_MSG_SIZE) - MESSAGE_RESERVE
+
+        // Too long for the key: find the excluded credential first, if the key has one.
+        // Probes run without UV, so credProtect level 3 credentials aren't found or excluded.
+        val effectiveExcludeList = if (
+            supportedExcludeList.size > maxCredentialCountInList ||
+            supportedExcludeList.sumOf { it.id.size } > maxIdBytes
+        ) {
+            listOfNotNull(findCredentialOnKey(transport, rpId, clientData.hash, supportedExcludeList))
+        } else supportedExcludeList
+
         // Build and send command
         val command = FidoCommands.buildMakeCredential(
             clientDataHash = clientData.hash,
@@ -965,7 +979,7 @@ class CredentialProviderActivity : AppCompatActivity() {
             userName = userName,
             userDisplayName = userDisplayName,
             pubKeyCredParams = pubKeyCredParams,
-            excludeList = supportedExcludeList.ifEmpty { null },
+            excludeList = effectiveExcludeList.ifEmpty { null },
             requireResidentKey = residentKey.requiresResidentKey(),
             uvMode = fidoUvMode,
             extensions = ctapExtensions.ifEmpty { null },
@@ -1172,21 +1186,34 @@ class CredentialProviderActivity : AppCompatActivity() {
 
         val supportedAllowList = allowList.filter { it.id.size <= maxCredentialIdLength }
 
-        // Sending an empty allow list would turn this into a discoverable request
-        if (allowList.isNotEmpty() && supportedAllowList.isEmpty()) {
-            throw AuthnkeyError.NoSupportedCredentials()
-        }
-
         val maxCredentialCountInList =
-            ctapSession?.deviceInfo?.maxCredentialCountInList ?: Int.MAX_VALUE
+            ctapSession?.deviceInfo?.maxCredentialCountInList ?: DEFAULT_MAX_CREDENTIAL_COUNT
 
-        val effectiveAllowList = if (supportedAllowList.size > maxCredentialCountInList) {
+        val candidateAllowList = if (supportedAllowList.size > maxCredentialCountInList) {
             supportedAllowList.filterNot { cred ->
                 TransportType.INTERNAL in cred.transports &&
                         TransportType.USB !in cred.transports &&
                         TransportType.NFC !in cred.transports
             }.ifEmpty { supportedAllowList }
         } else supportedAllowList
+
+        val maxIdBytes =
+            (ctapSession?.deviceInfo?.maxMsgSize ?: DEFAULT_MAX_MSG_SIZE) - MESSAGE_RESERVE
+
+        // Too long for the key: find the credential first, so only it is sent.
+        // Probes run without UV, so credProtect level 3 credentials aren't found and can't
+        // be used with a list this long.
+        val effectiveAllowList = if (
+            candidateAllowList.size > maxCredentialCountInList ||
+            candidateAllowList.sumOf { it.id.size } > maxIdBytes
+        ) {
+            listOfNotNull(findCredentialOnKey(transport, rpId, clientData.hash, candidateAllowList))
+        } else candidateAllowList
+
+        // Sending an empty allow list would turn this into a discoverable request
+        if (allowList.isNotEmpty() && effectiveAllowList.isEmpty()) {
+            throw AuthnkeyError.NoSupportedCredentials()
+        }
 
         // Build and send command
         val command = FidoCommands.buildGetAssertion(
@@ -1423,6 +1450,58 @@ class CredentialProviderActivity : AppCompatActivity() {
         request.callingAppInfo.packageName == "com.google.android.gms"
 
     /**
+     * Find which of the credentials the key holds, by asking for assertions without user
+     * presence or verification, in batches within the key's limits.
+     */
+    private suspend fun findCredentialOnKey(
+        transport: FidoTransport,
+        rpId: String,
+        clientDataHash: ByteArray,
+        credentials: List<FidoCommands.CredentialDescriptor>,
+    ): FidoCommands.CredentialDescriptor? {
+        val maxCredentialCountInList =
+            ctapSession?.deviceInfo?.maxCredentialCountInList ?: DEFAULT_MAX_CREDENTIAL_COUNT
+        val maxIdBytes =
+            (ctapSession?.deviceInfo?.maxMsgSize ?: DEFAULT_MAX_MSG_SIZE) - MESSAGE_RESERVE
+
+        // Start a new batch when the next credential would exceed either limit
+        val batches = sequence {
+            var batch = mutableListOf<FidoCommands.CredentialDescriptor>()
+            for (credential in credentials) {
+                if (batch.isNotEmpty() && (batch.size == maxCredentialCountInList ||
+                            batch.sumOf { it.id.size } + credential.id.size > maxIdBytes)
+                ) {
+                    yield(batch)
+                    batch = mutableListOf()
+                }
+                batch += credential
+            }
+            if (batch.isNotEmpty()) yield(batch)
+        }
+
+        for (batch in batches) {
+            val command = FidoCommands.buildGetAssertion(
+                rpId = rpId,
+                clientDataHash = clientDataHash,
+                allowList = batch,
+                userPresence = false,
+            )
+            val response = withContext(Dispatchers.IO) {
+                transport.sendCtapCommand(command)
+            }
+            FidoCommands.parseGetAssertionResponse(response)
+                .onSuccess { assertion ->
+                    // The key may leave out the credential when the list has a single entry
+                    return assertion.credential ?: batch.first()
+                }
+                .onFailure { e ->
+                    if (e !is CTAP.Exception || e.error != CTAP.Error.NO_CREDENTIALS) throw e
+                }
+        }
+        return null
+    }
+
+    /**
      * Compute the origin for clientDataJSON.
      * Apps that set an origin (browsers) use the provided origin.
      * Other apps get an origin derived from their signing certificate.
@@ -1448,6 +1527,16 @@ class CredentialProviderActivity : AppCompatActivity() {
     companion object {
         private const val TAG = "CredProviderActivity"
         private const val ACTION_USB_PERMISSION = "pl.lebihan.authnkey.CRED_USB_PERMISSION"
+
+        // CTAP's default when the key doesn't report maxMsgSize
+        private const val DEFAULT_MAX_MSG_SIZE = 1024
+
+        // A safe guess when the key doesn't report maxCredentialCountInList
+        private const val DEFAULT_MAX_CREDENTIAL_COUNT = 8
+
+        // Room in a command for everything but the credential IDs: the other request fields,
+        // about 22 bytes of CBOR around each ID, and headroom for long names or extensions
+        private const val MESSAGE_RESERVE = 512
 
         // SPKI AlgorithmIdentifier for EC P-256: OID 1.2.840.10045.2.1 + OID 1.2.840.10045.3.1.7
         private val EC2_P256_ALGORITHM_ID = byteArrayOf(
