@@ -90,6 +90,7 @@ object FidoCommands {
         allowList: List<CredentialDescriptor>? = null,
         uvMode: UvMode = UvMode.None,
         extensions: CborRaw? = null,
+        userPresence: Boolean = true,
     ): ByteArray {
         val payload = cbor {
             map {
@@ -112,7 +113,7 @@ object FidoCommands {
                 }
 
                 5 to map {
-                    "up" to true
+                    "up" to userPresence
                     if (uvMode is UvMode.BuiltIn) "uv" to true
                 }
 
