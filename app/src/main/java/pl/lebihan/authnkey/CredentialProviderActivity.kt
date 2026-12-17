@@ -958,14 +958,30 @@ class CredentialProviderActivity : AppCompatActivity() {
 
         val maxCredentialCountInList =
             ctapSession?.deviceInfo?.maxCredentialCountInList ?: DEFAULT_MAX_CREDENTIAL_COUNT
-        val maxIdBytes =
-            (ctapSession?.deviceInfo?.maxMsgSize ?: DEFAULT_MAX_MSG_SIZE) - MESSAGE_RESERVE
+        val maxMsgSize = ctapSession?.deviceInfo?.maxMsgSize ?: DEFAULT_MAX_MSG_SIZE
+
+        // Size of the command without the exclude list
+        val commandSize = FidoCommands.buildMakeCredential(
+            clientDataHash = clientData.hash,
+            rpId = rpId,
+            rpName = rpName,
+            userId = userId,
+            userName = userName,
+            userDisplayName = userDisplayName,
+            pubKeyCredParams = pubKeyCredParams,
+            excludeList = null,
+            requireResidentKey = residentKey.requiresResidentKey(),
+            uvMode = fidoUvMode,
+            extensions = ctapExtensions.ifEmpty { null },
+        ).size
 
         // Too long for the key: find the excluded credential first, if the key has one.
         // Probes run without UV, so credProtect level 3 credentials aren't found or excluded.
         val effectiveExcludeList = if (
             supportedExcludeList.size > maxCredentialCountInList ||
-            supportedExcludeList.sumOf { it.id.size } > maxIdBytes
+            commandSize + LIST_OVERHEAD + supportedExcludeList.sumOf {
+                FidoCommands.encodeCredentialDescriptor(it).bytes.size
+            } > maxMsgSize
         ) {
             listOfNotNull(findCredentialOnKey(transport, rpId, clientData.hash, supportedExcludeList))
         } else supportedExcludeList
@@ -1197,15 +1213,25 @@ class CredentialProviderActivity : AppCompatActivity() {
             }.ifEmpty { supportedAllowList }
         } else supportedAllowList
 
-        val maxIdBytes =
-            (ctapSession?.deviceInfo?.maxMsgSize ?: DEFAULT_MAX_MSG_SIZE) - MESSAGE_RESERVE
+        val maxMsgSize = ctapSession?.deviceInfo?.maxMsgSize ?: DEFAULT_MAX_MSG_SIZE
+
+        // Size of the command without the allow list
+        val commandSize = FidoCommands.buildGetAssertion(
+            rpId = rpId,
+            clientDataHash = clientData.hash,
+            allowList = null,
+            uvMode = fidoUvMode,
+            extensions = hmacSecretExtensions,
+        ).size
 
         // Too long for the key: find the credential first, so only it is sent.
         // Probes run without UV, so credProtect level 3 credentials aren't found and can't
         // be used with a list this long.
         val effectiveAllowList = if (
             candidateAllowList.size > maxCredentialCountInList ||
-            candidateAllowList.sumOf { it.id.size } > maxIdBytes
+            commandSize + LIST_OVERHEAD + candidateAllowList.sumOf {
+                FidoCommands.encodeCredentialDescriptor(it).bytes.size
+            } > maxMsgSize
         ) {
             listOfNotNull(findCredentialOnKey(transport, rpId, clientData.hash, candidateAllowList))
         } else candidateAllowList
@@ -1461,21 +1487,36 @@ class CredentialProviderActivity : AppCompatActivity() {
     ): FidoCommands.CredentialDescriptor? {
         val maxCredentialCountInList =
             ctapSession?.deviceInfo?.maxCredentialCountInList ?: DEFAULT_MAX_CREDENTIAL_COUNT
-        val maxIdBytes =
-            (ctapSession?.deviceInfo?.maxMsgSize ?: DEFAULT_MAX_MSG_SIZE) - MESSAGE_RESERVE
+        val maxMsgSize = ctapSession?.deviceInfo?.maxMsgSize ?: DEFAULT_MAX_MSG_SIZE
+
+        // Size of a probe without the allow list
+        val commandSize = FidoCommands.buildGetAssertion(
+            rpId = rpId,
+            clientDataHash = clientDataHash,
+            allowList = null,
+            userPresence = false,
+        ).size
 
         // Start a new batch when the next credential would exceed either limit
         val batches = sequence {
             var batch = mutableListOf<FidoCommands.CredentialDescriptor>()
+            var batchBytes = 0
+
             for (credential in credentials) {
-                if (batch.isNotEmpty() && (batch.size == maxCredentialCountInList ||
-                            batch.sumOf { it.id.size } + credential.id.size > maxIdBytes)
-                ) {
+                val credentialBytes = FidoCommands.encodeCredentialDescriptor(credential).bytes.size
+                val exceedsCount = batch.size >= maxCredentialCountInList
+                val exceedsSize = commandSize + LIST_OVERHEAD + batchBytes + credentialBytes > maxMsgSize
+
+                if (batch.isNotEmpty() && (exceedsCount || exceedsSize)) {
                     yield(batch)
                     batch = mutableListOf()
+                    batchBytes = 0
                 }
+
                 batch += credential
+                batchBytes += credentialBytes
             }
+
             if (batch.isNotEmpty()) yield(batch)
         }
 
@@ -1534,9 +1575,8 @@ class CredentialProviderActivity : AppCompatActivity() {
         // A safe guess when the key doesn't report maxCredentialCountInList
         private const val DEFAULT_MAX_CREDENTIAL_COUNT = 8
 
-        // Room in a command for everything but the credential IDs: the other request fields,
-        // about 22 bytes of CBOR around each ID, and headroom for long names or extensions
-        private const val MESSAGE_RESERVE = 512
+        // CBOR of the list's map key and array header
+        private const val LIST_OVERHEAD = 4
 
         // SPKI AlgorithmIdentifier for EC P-256: OID 1.2.840.10045.2.1 + OID 1.2.840.10045.3.1.7
         private val EC2_P256_ALGORITHM_ID = byteArrayOf(
