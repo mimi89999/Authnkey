@@ -52,12 +52,7 @@ object FidoCommands {
 
                 if (excludeList != null && excludeList.isNotEmpty()) {
                     5 to array {
-                        for (cred in excludeList) {
-                            map {
-                                "type" to cred.type
-                                "id" to bytes(cred.id)
-                            }
-                        }
+                        for (cred in excludeList) add(encodeCredentialDescriptor(cred))
                     }
                 }
 
@@ -99,12 +94,7 @@ object FidoCommands {
 
                 if (allowList != null && allowList.isNotEmpty()) {
                     3 to array {
-                        for (cred in allowList) {
-                            map {
-                                "type" to cred.type
-                                "id" to bytes(cred.id)
-                            }
-                        }
+                        for (cred in allowList) add(encodeCredentialDescriptor(cred))
                     }
                 }
 
@@ -126,6 +116,14 @@ object FidoCommands {
 
         return byteArrayOf(CTAP.CMD_GET_ASSERTION.toByte()) + payload
     }
+
+    /** Encodes a credential descriptor as it goes in allow and exclude lists. */
+    internal fun encodeCredentialDescriptor(cred: CredentialDescriptor) = CborRaw(cbor {
+        map {
+            "type" to cred.type
+            "id" to bytes(cred.id)
+        }
+    })
 
     fun buildGetNextAssertion(): ByteArray {
         return byteArrayOf(CTAP.CMD_GET_NEXT_ASSERTION.toByte())
