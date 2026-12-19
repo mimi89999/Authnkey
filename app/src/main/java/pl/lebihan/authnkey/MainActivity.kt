@@ -472,8 +472,15 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.not_connected)
         }
 
+        // Listing needs credential management and a pinUvAuthToken with the cm
+        // permission, which takes a PIN or built-in UV
+        val deviceInfo = session?.deviceInfo
+        val canListCredentials = deviceInfo != null &&
+            (deviceInfo.supportsCredMgmt || deviceInfo.supportsCredMgmtPreview) &&
+            (deviceInfo.clientPinSet || (deviceInfo.supportsBuiltInUv && deviceInfo.supportsPinUvAuthToken))
+
         btnDeviceInfo.isEnabled = connected
-        btnListCredentials.isEnabled = connected
+        btnListCredentials.isEnabled = connected && canListCredentials
         btnChangePin.isEnabled = connected
 
         // Update status text if not connected and not waiting for reconnect
@@ -543,6 +550,7 @@ class MainActivity : AppCompatActivity() {
 
                 resultText.text = getString(R.string.reading_device_info)
                 session.refreshDeviceInfo()
+                updateConnectionStatus()
 
                 resultText.text = ""
                 pendingAction = null
@@ -1356,6 +1364,7 @@ class MainActivity : AppCompatActivity() {
         if (ctapSession !== session) return
         try {
             session.refreshDeviceInfo()
+            updateConnectionStatus()
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             if (ctapSession === session) handleDisconnect()
