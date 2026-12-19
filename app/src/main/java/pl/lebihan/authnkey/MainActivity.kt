@@ -15,6 +15,7 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.nfc.NfcAdapter
 import android.nfc.Tag
+import android.nfc.TagLostException
 import android.nfc.tech.IsoDep
 import android.os.Build
 import android.os.Bundle
@@ -56,7 +57,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var nfcHintContainer: LinearLayout
     private lateinit var btnNfcSettings: MaterialButton
 
-    private var currentTransport: FidoTransport? = null
+    private var ctapSession: CtapSession? = null
     private var pinProtocol: PinProtocol? = null
     private var credentialManagement: CredentialManagement? = null
     private lateinit var outputFormatter: OutputFormatter
@@ -73,9 +74,6 @@ class MainActivity : AppCompatActivity() {
     // Credential listing progress overlay
     private var credentialProgress: CredentialProgressDialog? = null
 
-    // On-device UV state for credential listing flow
-    private var credListCanUseUv: Boolean = false
-    private var credListDeviceHasPin: Boolean = false
     private var biometricDialog: AlertDialog? = null
 
     private var usbPermissionRequested = false
@@ -124,7 +122,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> {
-                    val transport = currentTransport as? UsbTransport ?: return
+                    val transport = ctapSession?.transport as? UsbTransport ?: return
                     if (device?.deviceId == transport.deviceId) {
                         handleDisconnect()
                     }
@@ -261,7 +259,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Auto-connect to already-plugged USB FIDO devices
-        if (currentTransport?.isConnected != true || currentTransport is UsbTransport) {
+        if (ctapSession?.isConnected != true || ctapSession?.transportType == TransportType.USB) {
             checkForUsbDevice()
         }
 
@@ -320,17 +318,18 @@ class MainActivity : AppCompatActivity() {
     private fun handleNfcTag(tag: Tag) {
         scope.launch {
             try {
-                // Close old transport (NFC tags can't be reused after moving away)
-                currentTransport?.close()
-                currentTransport = null
+                // Close old session (NFC tags can't be reused after moving away)
+                ctapSession?.close()
+                ctapSession = null
+                pinProtocol = null
+                credentialManagement = null
 
                 val transport = withContext(Dispatchers.IO) {
                     NfcTransport.connect(tag)
                 }
 
-                currentTransport = transport
+                ctapSession = CtapSession.attach(transport)
                 pinProtocol = PinProtocol(transport)
-                credentialManagement = null
 
                 updateConnectionStatus()
 
@@ -377,14 +376,14 @@ class MainActivity : AppCompatActivity() {
      */
     private fun checkForUsbDevice() {
         // Verify the existing USB connection is still usable
-        val transport = currentTransport
-        if (transport is UsbTransport) {
+        val session = ctapSession
+        if (session?.transportType == TransportType.USB) {
             try {
-                transport.reclaimConnection()
+                session.reclaimConnection()
                 return // still good
             } catch (e: AuthnkeyError.NotConnected) {
-                transport.close()
-                currentTransport = null
+                session.close()
+                ctapSession = null
                 pinProtocol = null
                 credentialManagement = null
                 updateConnectionStatus()
@@ -423,8 +422,8 @@ class MainActivity : AppCompatActivity() {
         scope.launch {
             if (!connectMutex.tryLock()) return@launch
             try {
-                currentTransport?.close()
-                currentTransport = null
+                ctapSession?.close()
+                ctapSession = null
                 pinProtocol = null
                 credentialManagement = null
 
@@ -434,9 +433,8 @@ class MainActivity : AppCompatActivity() {
                     UsbTransport.connect(usbManager, device)
                 }
 
-                currentTransport = transport
+                ctapSession = CtapSession.attach(transport)
                 pinProtocol = PinProtocol(transport)
-                credentialManagement = null
 
                 // Dismiss NFC reconnect dialog if open
                 if (awaitingNfcReconnect) {
@@ -461,11 +459,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateConnectionStatus() {
-        val transport = currentTransport
-        val connected = transport?.isConnected == true
+        val session = ctapSession
+        val connected = session?.isConnected == true
 
         connectionType.text = if (connected) {
-            when (transport?.transportType) {
+            when (session?.transportType) {
                 TransportType.NFC -> getString(R.string.using_nfc)
                 TransportType.USB -> getString(R.string.using_usb)
                 else -> ""
@@ -497,7 +495,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun isNfcDisconnected(): Boolean {
-        return currentTransport is NfcTransport && currentTransport?.isConnected == false
+        val session = ctapSession ?: return false
+        return session.transportType == TransportType.NFC && !session.isConnected
     }
 
     private fun showNfcReconnectDialog() {
@@ -540,36 +539,21 @@ class MainActivity : AppCompatActivity() {
 
         scope.launch {
             try {
-                val transport = currentTransport ?: throw AuthnkeyError.NotConnected()
+                val session = ctapSession ?: throw AuthnkeyError.NotConnected()
 
                 resultText.text = getString(R.string.reading_device_info)
+                session.refreshDeviceInfo()
 
-                val response = withContext(Dispatchers.IO) {
-                    transport.sendCtapCommand(CTAP.buildCommand(CTAP.CMD_GET_INFO))
-                }
-
-                val error = CTAP.getResponseError(response)
-                if (error != null) {
-                    resultText.text = outputFormatter.formatDeviceInfoError(error.name)
-                    pendingAction = null
-                    return@launch
-                }
-
-                val deviceInfo = CTAP.parseGetInfoStructured(response)
-                deviceInfo.onSuccess {
-                    resultText.text = ""
-                    showDeviceInfoDialog(it)
-                }.onFailure {
-                    resultText.text = outputFormatter.formatDeviceInfoError(it.message ?: "Failed to parse response")
-                }
+                resultText.text = ""
                 pendingAction = null
+                showDeviceInfoDialog(session.deviceInfo)
 
             } catch (e: Exception) {
                 ensureActive()
-                if (isNfcDisconnected()) {
+                if (e is TagLostException) {
                     showNfcReconnectDialog()
                 } else {
-                    resultText.text = e.toUserMessage(this@MainActivity)
+                    resultText.text = outputFormatter.formatDeviceInfoError(e.toUserMessage(this@MainActivity))
                     pendingAction = null
                     handleDisconnect()
                 }
@@ -603,19 +587,9 @@ class MainActivity : AppCompatActivity() {
 
         scope.launch {
             try {
-                val transport = currentTransport ?: throw AuthnkeyError.NotConnected()
+                val deviceInfo = ctapSession?.deviceInfo ?: throw AuthnkeyError.NotConnected()
 
                 resultText.text = getString(R.string.checking_cred_mgmt)
-
-                val infoResponse = withContext(Dispatchers.IO) {
-                    transport.sendCtapCommand(CTAP.buildCommand(CTAP.CMD_GET_INFO))
-                }
-
-                val deviceInfo = CTAP.parseGetInfoStructured(infoResponse).getOrElse {
-                    resultText.text = getString(R.string.error_parse_device_info)
-                    pendingAction = null
-                    return@launch
-                }
 
                 if (!deviceInfo.supportsCredMgmt && !deviceInfo.supportsCredMgmtPreview) {
                     resultText.text = outputFormatter.status(
@@ -629,9 +603,6 @@ class MainActivity : AppCompatActivity() {
                 val protocol = pinProtocol ?: throw AuthnkeyError.PinProtocolNotInitialized()
                 val deviceHasPin = deviceInfo.clientPinSet
                 val canListWithUv = deviceInfo.supportsBuiltInUv && deviceInfo.supportsPinUvAuthToken
-
-                credListCanUseUv = canListWithUv
-                credListDeviceHasPin = deviceHasPin
 
                 pendingAction = null
 
@@ -774,7 +745,6 @@ class MainActivity : AppCompatActivity() {
 
         scope.launch {
             try {
-                val transport = currentTransport ?: throw AuthnkeyError.NotConnected()
                 val protocol = pinProtocol ?: throw AuthnkeyError.PinProtocolNotInitialized()
 
                 resultText.text = getString(R.string.authenticating)
@@ -821,9 +791,9 @@ class MainActivity : AppCompatActivity() {
         authToken: PinProtocol.Authenticated,
         usePreviewCommand: Boolean
     ) {
-        val transport = currentTransport ?: throw AuthnkeyError.NotConnected()
+        val session = ctapSession ?: throw AuthnkeyError.NotConnected()
 
-        val credMgmt = CredentialManagement(transport, authToken, usePreviewCommand)
+        val credMgmt = CredentialManagement(session.transport, authToken, usePreviewCommand)
         credentialManagement = credMgmt
 
         resultText.text = getString(R.string.getting_metadata)
@@ -932,7 +902,7 @@ class MainActivity : AppCompatActivity() {
         credentialProgress = CredentialProgressDialog(
             context = this,
             initialStatus = initialStatus,
-            showNfcHint = currentTransport?.transportType == TransportType.NFC
+            showNfcHint = ctapSession?.transportType == TransportType.NFC
         ).also { it.show() }
     }
 
@@ -980,7 +950,7 @@ class MainActivity : AppCompatActivity() {
 
         scope.launch {
             try {
-                val transport = currentTransport ?: throw AuthnkeyError.NotConnected()
+                val deviceInfo = ctapSession?.deviceInfo ?: throw AuthnkeyError.NotConnected()
                 val protocol = pinProtocol ?: throw AuthnkeyError.PinProtocolNotInitialized()
 
                 val keyAgreement = withContext(Dispatchers.IO) {
@@ -1008,7 +978,7 @@ class MainActivity : AppCompatActivity() {
                                     protocol.getUvRetries()
                                 }.getOrDefault(0)
 
-                                if (uvRetries > 0 && credListDeviceHasPin) {
+                                if (uvRetries > 0 && deviceInfo.clientPinSet) {
                                     showPinDialogForCredentialsFallback(
                                         usePreviewCommand,
                                         getString(R.string.error_uv_invalid_retries, uvRetries),
@@ -1027,11 +997,11 @@ class MainActivity : AppCompatActivity() {
                                 return@launch
                             }
                             CTAP.Error.OPERATION_DENIED -> {
-                                if (credListDeviceHasPin) {
+                                if (deviceInfo.clientPinSet) {
                                     showPinDialogForCredentialsFallback(
                                         usePreviewCommand,
                                         getString(R.string.error_operation_denied),
-                                        showBiometric = credListCanUseUv
+                                        showBiometric = deviceInfo.supportsBuiltInUv && deviceInfo.supportsPinUvAuthToken
                                     )
                                 } else {
                                     resultText.text = getString(R.string.error_operation_denied)
@@ -1042,7 +1012,6 @@ class MainActivity : AppCompatActivity() {
                             CTAP.Error.INVALID_SUBCOMMAND,
                             CTAP.Error.INVALID_COMMAND,
                             CTAP.Error.INVALID_PARAMETER -> {
-                                credListCanUseUv = false
                                 fallbackToPinAfterUvFailureForCredentials(usePreviewCommand)
                                 return@launch
                             }
@@ -1101,7 +1070,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private suspend fun fallbackToPinAfterUvFailureForCredentials(usePreviewCommand: Boolean) {
-        if (credListDeviceHasPin) {
+        if (ctapSession?.deviceInfo?.clientPinSet == true) {
             val protocol = pinProtocol ?: throw AuthnkeyError.PinProtocolNotInitialized()
             val retries = withContext(Dispatchers.IO) { protocol.getPinRetries() }.getOrDefault(8)
 
@@ -1125,16 +1094,11 @@ class MainActivity : AppCompatActivity() {
 
         scope.launch {
             try {
-                val transport = currentTransport ?: throw AuthnkeyError.NotConnected()
+                val deviceInfo = ctapSession?.deviceInfo ?: throw AuthnkeyError.NotConnected()
                 val protocol = pinProtocol ?: throw AuthnkeyError.PinProtocolNotInitialized()
 
                 resultText.text = getString(R.string.checking_pin_status)
 
-                // Get device info to check if PIN is set
-                val infoResponse = withContext(Dispatchers.IO) {
-                    transport.sendCtapCommand(CTAP.buildCommand(CTAP.CMD_GET_INFO))
-                }
-                val deviceInfo = CTAP.parseGetInfoStructured(infoResponse).getOrThrow()
                 val isPinSet = deviceInfo.clientPinSet
                 val minPinLength = deviceInfo.minPinLength ?: 4
 
@@ -1274,6 +1238,7 @@ class MainActivity : AppCompatActivity() {
 
         scope.launch {
             try {
+                val session = ctapSession ?: throw AuthnkeyError.NotConnected()
                 val protocol = pinProtocol ?: throw AuthnkeyError.PinProtocolNotInitialized()
 
                 resultText.text = getString(R.string.initializing_pin_protocol)
@@ -1298,8 +1263,9 @@ class MainActivity : AppCompatActivity() {
 
                 result.fold(
                     onSuccess = {
-                        resultText.text = outputFormatter.formatPinSetSuccess()
                         pendingAction = null
+                        refreshDeviceInfoAfterPinChange(session)
+                        resultText.text = outputFormatter.formatPinSetSuccess()
                     },
                     onFailure = { error ->
                         if (isNfcDisconnected()) {
@@ -1329,6 +1295,7 @@ class MainActivity : AppCompatActivity() {
 
         scope.launch {
             try {
+                val session = ctapSession ?: throw AuthnkeyError.NotConnected()
                 val protocol = pinProtocol ?: throw AuthnkeyError.PinProtocolNotInitialized()
 
                 resultText.text = getString(R.string.initializing_pin_protocol)
@@ -1353,8 +1320,9 @@ class MainActivity : AppCompatActivity() {
 
                 result.fold(
                     onSuccess = {
-                        resultText.text = outputFormatter.formatPinChangeSuccess()
                         pendingAction = null
+                        refreshDeviceInfoAfterPinChange(session)
+                        resultText.text = outputFormatter.formatPinChangeSuccess()
                     },
                     onFailure = { error ->
                         if (isNfcDisconnected()) {
@@ -1376,6 +1344,21 @@ class MainActivity : AppCompatActivity() {
                     pendingAction = null
                 }
             }
+        }
+    }
+
+    /**
+     * Setting or changing the PIN can change clientPin and minPinLength.
+     * If the refresh fails, the session's transport is already closed, so
+     * drop it and let the next connection read fresh info.
+     */
+    private suspend fun refreshDeviceInfoAfterPinChange(session: CtapSession) {
+        if (ctapSession !== session) return
+        try {
+            session.refreshDeviceInfo()
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            if (ctapSession === session) handleDisconnect()
         }
     }
 
@@ -1453,8 +1436,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleDisconnect() {
-        currentTransport?.close()
-        currentTransport = null
+        ctapSession?.close()
+        ctapSession = null
         pinProtocol = null
         credentialManagement = null
         updateConnectionStatus()
