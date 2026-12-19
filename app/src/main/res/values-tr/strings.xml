@@ -143,7 +143,7 @@
     <string name="error_not_connected">Bağlı güvenlik anahtarı yok</string>
     <string name="error_key_disconnected">Güvenlik anahtarının bağlantısı kesildi</string>
     <string name="error_no_credentials">Bu güvenlik anahtarına kayıtlı geçiş anahtarı yok</string>
-    <string name="error_pin_incorrect">Hatalı PIN</string>
+    <string name="error_pin_incorrect">Yanlış PIN</string>
     <string name="error_pin_auth_invalid">PIN doğrulaması başarısız</string>
     <string name="error_pin_auth_blocked">Çok fazla sayıda hatalı PIN kodu denemesi</string>
     <string name="error_credential_excluded">Bu geçiş anahtarı zaten kayıtlı</string>
@@ -215,7 +215,7 @@
     <string name="change">Değiştir</string>
     <string name="not_connected">Bağlı değil</string>
     <string name="checking_cred_mgmt">Kimlik yönetimi desteği kontrol ediliyor…</string>
-    <string name="error_pin_blocked">PIN engellendi</string>
+    <string name="error_pin_blocked">PIN kodu engellendi</string>
     <string name="drag_handle_desc">Kaydırma göstergesi</string>
     <string name="changing_pin">PIN değiştiriliyor…</string>
     <string name="btn_enable">Etkinleştir</string>
