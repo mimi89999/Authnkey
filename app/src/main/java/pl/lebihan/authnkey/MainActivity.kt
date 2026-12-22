@@ -770,9 +770,14 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 resultText.text = getString(R.string.verifying_pin)
+                val supportsPinUvAuthToken =
+                    ctapSession?.deviceInfo?.supportsPinUvAuthToken == true
                 val authToken = withContext(Dispatchers.IO) {
-                    if (usePreviewCommand) keyAgreement.requestPinToken(pin)
-                    else keyAgreement.requestPinToken(pin, PinProtocol.PERMISSION_CM)
+                    if (supportsPinUvAuthToken && !usePreviewCommand) {
+                        keyAgreement.requestPinToken(pin, PinProtocol.PERMISSION_CM)
+                    } else {
+                        keyAgreement.requestPinToken(pin)
+                    }
                 }.getOrElse { e ->
                     if (e is java.io.IOException) throw e
                     resultText.text = e.toUserMessage(this@MainActivity)
