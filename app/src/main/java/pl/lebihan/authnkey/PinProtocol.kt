@@ -175,20 +175,6 @@ class PinProtocol(private val transport: FidoTransport) {
 
                 val error = CTAP.getResponseError(response)
                 if (error != null) {
-                    // Fallback to basic method if authenticator doesn't support permissions
-                    val fallbackErrors = listOf(
-                        CTAP.Error.INVALID_COMMAND,
-                        CTAP.Error.INVALID_PARAMETER,
-                        CTAP.Error.CBOR_UNEXPECTED_TYPE,
-                        CTAP.Error.INVALID_CBOR,
-                        CTAP.Error.MISSING_PARAMETER,
-                        CTAP.Error.UNSUPPORTED_OPTION,
-                        CTAP.Error.INVALID_SUBCOMMAND,
-                        CTAP.Error.OTHER
-                    )
-                    if (error in fallbackErrors) {
-                        return requestPinToken(pin)
-                    }
                     return Result.failure(CTAP.Exception(error))
                 }
 
@@ -197,11 +183,8 @@ class PinProtocol(private val transport: FidoTransport) {
                 val pinToken = aesDecrypt(sharedSecret, encryptedToken)
 
                 Result.success(Authenticated(this, pinToken))
-            } catch (e: java.io.IOException) {
-                Result.failure(e)
             } catch (e: Exception) {
-                // On unexpected exception, try fallback to basic method
-                requestPinToken(pin)
+                Result.failure(e)
             }
         }
 
