@@ -194,12 +194,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        dismissBiometricDialog()
-        dismissCredentialProgress()
-        reconnectDialog?.dismiss()
-        reconnectDialog = null
-        credentialsDialog?.dismiss()
-        credentialsDialog = null
         super.onDestroy()
         try {
             unregisterReceiver(usbPermissionReceiver)
@@ -537,6 +531,7 @@ class MainActivity : AppCompatActivity() {
             }
             .setOnDismissListener { pulseAnimator.cancel() }
             .create()
+            .dismissOnDestroy(this)
 
         reconnectDialog?.show()
     }
@@ -578,6 +573,7 @@ class MainActivity : AppCompatActivity() {
             .setNeutralButton(android.R.string.copy, null)
             .setPositiveButton(R.string.close, null)
             .create()
+            .dismissOnDestroy(this)
 
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
@@ -679,6 +675,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(getString(R.string.ok), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
+            .dismissOnDestroy(this)
 
         dialog.setOnShowListener {
             pinInputField.requestFocus()
@@ -724,6 +721,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(getString(R.string.ok), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
+            .dismissOnDestroy(this)
 
         dialog.setOnShowListener {
             pinInputField.requestFocus()
@@ -913,7 +911,7 @@ class MainActivity : AppCompatActivity() {
     private fun showCredentialProgress(initialStatus: String) {
         credentialProgress?.dismiss()
         credentialProgress = CredentialProgressDialog(
-            context = this,
+            activity = this,
             initialStatus = initialStatus,
             showNfcHint = ctapSession?.transportType == TransportType.NFC
         ).also { it.show() }
@@ -945,6 +943,7 @@ class MainActivity : AppCompatActivity() {
             }
             .setCancelable(false)
             .create()
+            .dismissOnDestroy(this)
 
         biometricDialog?.setOnShowListener { pulse.start() }
         biometricDialog?.setOnDismissListener { pulse.cancel() }
@@ -1156,6 +1155,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(getString(R.string.set), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
+            .dismissOnDestroy(this)
 
         dialog.setOnShowListener {
             newPinField.requestFocus()
@@ -1214,6 +1214,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(getString(R.string.change), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
+            .dismissOnDestroy(this)
 
         dialog.setOnShowListener {
             currentPinField.requestFocus()
@@ -1399,6 +1400,7 @@ class MainActivity : AppCompatActivity() {
                 credentialsContent = null
             }
             .create()
+            .dismissOnDestroy(this)
         credentialsDialog?.show()
     }
 
@@ -1408,6 +1410,8 @@ class MainActivity : AppCompatActivity() {
             .setMessage(getString(R.string.credential_delete_confirm_message, item.rpId))
             .setPositiveButton(R.string.delete) { _, _ -> deleteCredential(item) }
             .setNegativeButton(R.string.cancel, null)
+            .create()
+            .dismissOnDestroy(this)
             .show()
     }
 
