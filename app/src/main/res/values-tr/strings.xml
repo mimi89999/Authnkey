@@ -2,11 +2,11 @@
 <resources>
     <string name="create_passkey">Geçiş anahtarı oluştur</string>
     <string name="sign_in">Giriş yap</string>
-    <string name="instruction_connect_key_usb_only">Güvenlik anahtarınızı USB üzerinden takın</string>
+    <string name="instruction_connect_key_usb_only">Güvenlik anahtarınızı USB üzerinden bağlayın</string>
     <string name="pin_too_short">PIN kodu en az %1$d karakter uzunluğunda olmalı</string>
     <string name="instruction_connect_key">Güvenlik anahtarınızı telefonunuzun arkasına tutun veya USB üzerinden bağlayın</string>
     <string name="instruction_creating">Geçiş anahtarı oluşturuluyor…</string>
-    <string name="instruction_connect_key_nfc_only">Güvenlik anahtarınızı telefonunuzun arka tarafına tutun</string>
+    <string name="instruction_connect_key_nfc_only">Güvenlik anahtarınızı telefonunuzun arkasına tutun</string>
     <string name="instruction_signing_in">Giriş yapılıyor…</string>
     <string name="instruction_enter_pin">Güvenlik anahtarınızın PIN kodunu girin</string>
     <string name="instruction_no_transport">Kullanılabilir bağlantı yöntemi yok</string>
@@ -28,7 +28,7 @@
     <string name="instruction_usb_permission_denied">USB erişimi reddedildi. Tekrar deneyin veya NFC kullanın.</string>
     <string name="credential_provider_subtitle">Fiziksel güvenlik anahtarlarındaki geçiş anahtarları</string>
     <string name="credential_entry_title">Güvenlik Anahtarı</string>
-    <string name="credential_create_description">%1$s için anahtarınızda geçiş anahtarı oluşturun</string>
+    <string name="credential_create_description">%1$s için güvenlik anahtarınızda geçiş anahtarı oluşturun</string>
     <string name="security_key">Güvenlik Anahtarı</string>
     <string name="close">Kapat</string>
     <string name="no">Hayır</string>
@@ -71,7 +71,7 @@
     <string name="device_info_option_ep">Kurumsal sertifikasyon</string>
     <string name="error_enumerate_credentials">%1$s için kayıtlı kimlikleri yüklerken hata: %2$s</string>
     <string name="credential_progress_title">Kimlikler okunuyor</string>
-    <string name="credential_progress_rp_count">%2$d website içinden %1$d</string>
+    <string name="credential_progress_rp_count">Website %1$d / %2$d</string>
     <string name="provider_not_enabled">Geçiş anahtarı sağlayıcısı etkin değil</string>
     <string name="provider_not_supported">Kimlik yönetimi bu cihazda desteklenmiyor</string>
     <string name="btn_show_device_status">Cihaz durumunu göster</string>
@@ -90,7 +90,7 @@
     <string name="error_communication_failed">Güvenlik anahtarı ile bağlantı kurulamadı</string>
     <string name="error_not_supported_tag">Bu NFC etiketi bir güvenlik anahtarı değil</string>
     <string name="set">Ayarla</string>
-    <string name="authenticating">Doğrulanıyor…</string>
+    <string name="authenticating">Kimlik doğrulanıyor…</string>
     <string name="device_info_dialog_title">Cihaz durumu</string>
     <string name="error_pin_min_length">PIN kodu en az 4 karakter olmalıdır</string>
     <string name="pin_invalid_message">Girdiğiniz PIN kodu yanlış.\n\nLütfen şu anki PIN kodunun doğru olduğundan emin olun ve tekrar deneyin.</string>
