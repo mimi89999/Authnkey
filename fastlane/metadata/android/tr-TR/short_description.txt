@@ -1,0 +1,1 @@
+Fiziksel güvenlik anahtarları için geçiş anahtarı kimlik sağlayıcısı
