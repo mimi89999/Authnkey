@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.MaterialColors
 
 /**
  * Data class representing a credential with its relying party info
@@ -215,7 +216,10 @@ class CredentialsAdapter(
         val textColors = context.resources.getIntArray(R.array.avatar_text_colors)
 
         val index = (letter.code * 7) % bgColors.size
-        return Pair(bgColors[index], textColors[index])
+        return Pair(
+            MaterialColors.harmonizeWithPrimary(context, bgColors[index]),
+            MaterialColors.harmonizeWithPrimary(context, textColors[index])
+        )
     }
 
     /**
