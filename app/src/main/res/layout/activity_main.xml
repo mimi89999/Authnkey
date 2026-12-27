@@ -131,7 +131,7 @@
             android:fontFamily="monospace"
             android:textSize="12sp"
             android:padding="8dp"
-            android:background="?android:attr/colorBackgroundFloating"
+            android:background="?attr/colorSurfaceContainerLow"
             android:textColor="?android:attr/textColorPrimary" />
     </ScrollView>
 
