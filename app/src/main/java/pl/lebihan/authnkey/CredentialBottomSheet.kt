@@ -209,6 +209,14 @@ class CredentialBottomSheet : BottomSheetDialogFragment() {
                 iconStatus.imageTintList = null
                 startPulse(750)
             }
+            State.ERROR -> {
+                iconBackground.backgroundTintList = ColorStateList.valueOf(
+                    MaterialColors.getColor(iconBackground, com.google.android.material.R.attr.colorErrorContainer)
+                )
+                iconStatus.imageTintList = ColorStateList.valueOf(
+                    MaterialColors.getColor(iconStatus, com.google.android.material.R.attr.colorOnErrorContainer)
+                )
+            }
             else -> {}
         }
     }
