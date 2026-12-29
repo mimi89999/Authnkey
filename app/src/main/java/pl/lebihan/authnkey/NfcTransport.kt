@@ -226,7 +226,7 @@ class NfcTransport private constructor(private val isoDep: IsoDep) : FidoTranspo
 
     companion object {
         private const val TIMEOUT_MS = 5000
-        private const val POLL_TIMEOUT_MS = 30_000L
+        private const val POLL_TIMEOUT_MS = 120_000L
         private const val SW_STATUS = 0x9100
         private const val SW_NO_ERROR = 0x9000
         private const val SW_FILE_NOT_FOUND = 0x6A82

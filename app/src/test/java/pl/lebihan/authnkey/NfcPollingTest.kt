@@ -33,6 +33,18 @@ class NfcPollingTest {
     }
 
     @Test
+    fun pollingCanSucceedAfterThirtySeconds() = runBlocking {
+        var time = 0L
+        val response = NfcTransport.poll("029100".hexToByteArray(), { apdu, timeout ->
+            assertEquals("8011000000", apdu.toHex())
+            assertEquals(5000, timeout)
+            time += 4000
+            if (time < 32_000) "029100".hexToByteArray() else "009000".hexToByteArray()
+        }, { time })
+        assertEquals("009000", response.toHex())
+    }
+
+    @Test
     fun updatesDoNotRestartTheDeadline() {
         var time = 0L
         val timeouts = mutableListOf<Int>()
@@ -46,7 +58,8 @@ class NfcPollingTest {
                 }, { time })
             }
         }
-        assertEquals(List(6) { 5000 } + listOf(600, 500), timeouts)
+        assertEquals(120_000L, time)
+        assertEquals(List(24) { 5000 } + listOf(2400, 500), timeouts)
     }
 
     @Test
