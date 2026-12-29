@@ -2,6 +2,8 @@ package pl.lebihan.authnkey
 
 import android.hardware.usb.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -102,7 +104,7 @@ class UsbTransport private constructor(
         sendRaw(channelId, CMD_CBOR, command)
     }
 
-    private fun sendRaw(cid: Int, cmd: Int, data: ByteArray): ByteArray {
+    private suspend fun sendRaw(cid: Int, cmd: Int, data: ByteArray): ByteArray {
         if (data.size > outMaxMessageSize) {
             throw TransportError.MessageTooLarge(data.size, outMaxMessageSize)
         }
@@ -159,43 +161,44 @@ class UsbTransport private constructor(
         return receiveResponse(cid)
     }
 
-    private fun receiveResponse(expectedCid: Int): ByteArray {
-        val responseData = mutableListOf<Byte>()
-        var expectedLen = 0
-        var receivedLen = 0
-        var expectedSeq = 0
-        var isFirst = true
+    internal class ResponseReader(
+        private val expectedCid: Int,
+        private val receivePacket: (Int) -> ByteArray?,
+        private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000 }
+    ) {
+        private val start = nowMillis()
+        private var maxWaitTime = 30_000L
 
-        // Use longer timeout for operations that need user presence
-        val startTime = System.currentTimeMillis()
-        val maxWaitTime = 30000L // 30 seconds for user to touch the key
+        suspend fun read(isFirst: Boolean): ByteArray? {
+            val context = currentCoroutineContext()
+            context.ensureActive()
+            val remaining = maxWaitTime - (nowMillis() - start)
+            if (remaining <= 0) throw TransportError.ResponseTimeout()
 
-        while (true) {
-            // Check if we've exceeded max wait time
-            if (System.currentTimeMillis() - startTime > maxWaitTime) {
-                throw TransportError.ResponseTimeout()
-            }
+            val packet = receivePacket(minOf(remaining.toInt(), TIMEOUT_MS))
+            context.ensureActive()
+            if (nowMillis() - start >= maxWaitTime) throw TransportError.ResponseTimeout()
+            if (packet == null) return null
 
-            // Timeout on this read, but keep trying if within max wait time
-            val packet = receivePacket() ?: continue
             val received = packet.size
-
             if (received < 5) {
                 throw TransportError.ProtocolViolation("Received packet of $received bytes")
             }
 
             // Parse channel ID
             val recvCid = ByteBuffer.wrap(packet, 0, 4).order(ByteOrder.BIG_ENDIAN).int
-            if (recvCid != expectedCid) continue
+            if (recvCid != expectedCid) return null
 
             val cmdOrSeq = packet[4].toInt() and 0xFF
 
-            // Handle KEEPALIVE messages (0x3B | 0x80 = 0xBB)
             if (cmdOrSeq == (CMD_KEEPALIVE or 0x80)) {
-                // Keepalive status is in the data
-                // 0x01 = processing, 0x02 = user presence needed
-                // Just continue waiting
-                continue
+                // CTAP 2.3 §11.2.9.1.7: one byte, processing or user presence needed.
+                // Only extend a pending CBOR request, never restart the clock.
+                if (isFirst && expectedCid != CID_BROADCAST && received >= 8 &&
+                    packet[5].toInt() == 0 && packet[6].toInt() == 1 && packet[7].toInt() in 1..2) {
+                    maxWaitTime = 120_000L
+                }
+                return null
             }
 
             if (cmdOrSeq == (CMD_ERROR or 0x80)) {
@@ -204,6 +207,23 @@ class UsbTransport private constructor(
                 }
                 throw TransportError.HidError(packet[7].toInt() and 0xFF)
             }
+
+            return packet
+        }
+    }
+
+    private suspend fun receiveResponse(expectedCid: Int): ByteArray {
+        val responseData = mutableListOf<Byte>()
+        var expectedLen = 0
+        var receivedLen = 0
+        var expectedSeq = 0
+        var isFirst = true
+        val reader = ResponseReader(expectedCid, ::receivePacket)
+
+        while (true) {
+            val packet = reader.read(isFirst) ?: continue
+            val received = packet.size
+            val cmdOrSeq = packet[4].toInt() and 0xFF
 
             if (isFirst) {
                 // Init packet
@@ -274,13 +294,13 @@ class UsbTransport private constructor(
 
     /**
      * Read a single HID packet from the in endpoint, trimmed to its actual
-     * length, or null if the read failed or nothing arrived within [TIMEOUT_MS].
+     * length, or null if the read failed or nothing arrived within [timeout].
      */
-    private fun receivePacket(): ByteArray? {
+    private fun receivePacket(timeout: Int): ByteArray? {
         if (!_isConnected) throw AuthnkeyError.NotConnected()
 
         val packet = ByteArray(inPacketSize)
-        val received = connection.bulkTransfer(inEndpoint, packet, packet.size, TIMEOUT_MS)
+        val received = connection.bulkTransfer(inEndpoint, packet, packet.size, timeout)
         if (received <= 0) return null
         return packet.copyOf(received)
     }
