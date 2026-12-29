@@ -4,8 +4,9 @@ import android.content.Context
 import android.nfc.TagLostException
 
 fun Throwable.toUserMessage(context: Context): String = when (this) {
-    // Android NFC exception
+    // NFC errors
     is TagLostException -> context.getString(R.string.error_tag_lost)
+    is NfcTransport.TransportError.ResponseTimeout -> context.getString(R.string.error_timeout)
 
     // CTAP protocol errors
     is CTAP.Exception -> this.error.toUserMessage(context)

@@ -4,6 +4,9 @@ import android.nfc.Tag
 import android.nfc.TagLostException
 import android.nfc.tech.IsoDep
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -17,6 +20,9 @@ class NfcTransport private constructor(private val isoDep: IsoDep) : FidoTranspo
 
         class ProtocolViolation(detail: String) :
             TransportError("ISO 7816-4 protocol violation: $detail")
+
+        class ResponseTimeout :
+            TransportError("Timed out waiting for a response from the security key")
 
         class MessageTooLarge(size: Int, limit: Int) :
             TransportError("Message of $size bytes exceeds the APDU limit of $limit bytes")
@@ -62,31 +68,31 @@ class NfcTransport private constructor(private val isoDep: IsoDep) : FidoTranspo
     // CLA, INS, P1, P2, a 3 byte Lc and a 2 byte Le have to fit alongside the payload
     private val maxMessageSize = minOf(isoDep.maxTransceiveLength - 9, 0xFFFF)
 
+    private val exchange = NfcApduExchange(::transceive)
+    private val exchangeMutex = Mutex()
+    private var transceiveTimeout = 0
+
     override fun reclaimConnection() {
         if (!isConnected) {
             throw AuthnkeyError.NotConnected()
         }
     }
 
-    /**
-     * Select the FIDO applet on the NFC device, making it the active application.
-     */
-    private suspend fun selectFidoApplet() = withContext(Dispatchers.IO) {
-        val response = try {
-            isoDep.transceive(SELECT_FIDO_APPLET)
+    private fun transceive(apdu: ByteArray, timeout: Int): ByteArray {
+        try {
+            if (timeout != transceiveTimeout) {
+                isoDep.timeout = timeout
+                transceiveTimeout = timeout
+            }
+            return isoDep.transceive(apdu)
         } catch (e: Exception) {
-            close()
             throw e as? TagLostException
                 ?: TagLostException("NFC transfer failed").apply { initCause(e) }
         }
+    }
 
-        if (response.size < 2) {
-            throw TransportError.ProtocolViolation(
-                "SELECT response of ${response.size} bytes carries no status word"
-            )
-        }
-
-        val sw = statusWord(response)
+    private suspend fun selectFidoApplet() = withContext(Dispatchers.IO) {
+        val sw = transceive(SELECT_FIDO_APPLET, NFC_TIMEOUT_MS).apduStatusWord()
 
         if (sw == SW_FILE_NOT_FOUND || sw == SW_APPLET_SELECT_FAILED) {
             throw AuthnkeyError.FidoAppletNotFound()
@@ -102,55 +108,17 @@ class NfcTransport private constructor(private val isoDep: IsoDep) : FidoTranspo
             throw TransportError.MessageTooLarge(command.size, maxMessageSize)
         }
 
-        // Wrap CTAP command in ISO 7816-4 APDU
-        val apdu = buildApdu(command)
-
-        var response = try {
-            isoDep.transceive(apdu)
-        } catch (e: Exception) {
-            close()
-            throw e as? TagLostException
-                ?: TagLostException("NFC transfer failed").apply { initCause(e) }
-        }
-
-        // Handle response chaining (if response is larger than single frame)
-        val fullResponse = mutableListOf<Byte>()
-
-        while (true) {
-            if (response.size < 2) {
-                throw TransportError.ProtocolViolation(
-                    "Response of ${response.size} bytes carries no status word"
-                )
-            }
-
-            // Add data (excluding status bytes)
-            val sw = statusWord(response)
-            fullResponse.addAll(response.dropLast(2))
-
-            if (fullResponse.size > 0xFFFF) {
-                throw TransportError.ProtocolViolation(
-                    "Response exceeds the APDU limit of 65535 bytes"
-                )
-            }
-
-            // Success - the response is complete
-            if (sw == SW_NO_ERROR) break
-
-            if ((sw and 0xFF00) != SW1_MORE_DATA) {
-                throw TransportError.ApduError(sw)
-            }
-
-            // More data available - send GET RESPONSE
-            response = try {
-                isoDep.transceive(GET_RESPONSE_HEADER + (sw and 0xFF).toByte())
+        // A poll belongs to the last command sent on this connection.
+        exchangeMutex.withLock {
+            try {
+                exchange.send(command)
             } catch (e: Exception) {
-                close()
-                throw e as? TagLostException
-                    ?: TagLostException("NFC transfer failed").apply { initCause(e) }
+                // An APDU error is a complete reply. An interrupted exchange may still be pending.
+                if (e !is TransportError.ApduError) close()
+                ensureActive()
+                throw e
             }
         }
-
-        fullResponse.toByteArray()
     }
 
     override fun close() {
@@ -161,46 +129,9 @@ class NfcTransport private constructor(private val isoDep: IsoDep) : FidoTranspo
         }
     }
 
-    private fun buildApdu(ctapData: ByteArray): ByteArray {
-        // NFCCTAP command APDU: CLA=80, INS=10, P1=00, P2=00
-        val apdu = mutableListOf<Byte>()
-        apdu.add(0x80.toByte())  // CLA
-        apdu.add(0x10.toByte())  // INS (NFCCTAP_MSG)
-        apdu.add(0x00)           // P1
-        apdu.add(0x00)           // P2
-
-        // Lc (length of data) - extended length encoding if needed
-        if (ctapData.size <= 255) {
-            apdu.add(ctapData.size.toByte())
-        } else {
-            apdu.add(0x00)
-            apdu.add((ctapData.size shr 8).toByte())
-            apdu.add((ctapData.size and 0xFF).toByte())
-        }
-
-        // Data
-        apdu.addAll(ctapData.toList())
-
-        // Le (expected response length) - request maximum
-        if (ctapData.size <= 255) {
-            apdu.add(0x00)  // Le = 256
-        } else {
-            apdu.add(0x00)
-            apdu.add(0x00)  // Le = 65536
-        }
-
-        return apdu.toByteArray()
-    }
-
-    private fun statusWord(response: ByteArray): Int =
-        ((response[response.size - 2].toInt() and 0xFF) shl 8) or
-                (response[response.size - 1].toInt() and 0xFF)
-
     companion object {
-        private const val SW_NO_ERROR = 0x9000
         private const val SW_FILE_NOT_FOUND = 0x6A82
         private const val SW_APPLET_SELECT_FAILED = 0x6999
-        private const val SW1_MORE_DATA = 0x6100
 
         // FIDO Alliance AID
         private val SELECT_FIDO_APPLET = byteArrayOf(
@@ -208,11 +139,6 @@ class NfcTransport private constructor(private val isoDep: IsoDep) : FidoTranspo
             0x08,                              // Length of AID
             0xA0.toByte(), 0x00, 0x00, 0x06, 0x47, 0x2F, 0x00, 0x01,  // FIDO AID
             0x00                               // Le
-        )
-
-        // GET RESPONSE command, Le is appended for each call
-        private val GET_RESPONSE_HEADER = byteArrayOf(
-            0x00, 0xC0.toByte(), 0x00, 0x00
         )
 
         /**
@@ -229,7 +155,6 @@ class NfcTransport private constructor(private val isoDep: IsoDep) : FidoTranspo
             if (!isoDep.isConnected) {
                 isoDep.connect()
             }
-            isoDep.timeout = 5000
 
             val transport = NfcTransport(isoDep)
 
