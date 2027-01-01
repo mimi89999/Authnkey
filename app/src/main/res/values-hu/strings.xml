@@ -215,4 +215,8 @@
     <string name="instruction_no_transport">Nincs használható csatlakozási mód</string>
     <string name="credential_progress_rp_count"></string>
     <string name="credential_progress_hold_key"></string>
+    <string name="error_enumerate_credentials"></string>
+    <string name="credential_progress_title"></string>
+    <string name="credentials_search_no_results"></string>
+    <string name="credentials_search_hint"></string>
 </resources>
