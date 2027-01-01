@@ -218,4 +218,5 @@
     <string name="drag_handle_desc"></string>
     <string name="checking_cred_mgmt">Verificando o suporte de gestão de credenciais…</string>
     <string name="provider_not_supported"></string>
+    <string name="btn_enable"></string>
 </resources>
