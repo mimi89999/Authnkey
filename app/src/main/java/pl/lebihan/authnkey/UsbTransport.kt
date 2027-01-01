@@ -75,7 +75,8 @@ class UsbTransport private constructor(
      */
     private suspend fun init() = withContext(Dispatchers.IO) {
         val nonce = ByteArray(8).also { Random.nextBytes(it) }
-        val response = sendRaw(CID_BROADCAST, CMD_INIT, nonce)
+        sendRequest(CID_BROADCAST, CMD_INIT, nonce)
+        val response = receiveResponse(CID_BROADCAST)
 
         if (response.size < 17) {
             throw TransportError.ProtocolViolation("INIT response is ${response.size} bytes")
@@ -102,10 +103,11 @@ class UsbTransport private constructor(
         onKeepalive: (KeepaliveStatus) -> Unit,
     ): ByteArray = withContext(Dispatchers.IO) {
         // CTAPHID_CBOR command
-        sendRaw(channelId, CMD_CBOR, command)
+        sendRequest(channelId, CMD_CBOR, command)
+        receiveResponse(channelId)
     }
 
-    private fun sendRaw(cid: Int, cmd: Int, data: ByteArray): ByteArray {
+    private fun sendRequest(cid: Int, cmd: Int, data: ByteArray) {
         if (data.size > outMaxMessageSize) {
             throw TransportError.MessageTooLarge(data.size, outMaxMessageSize)
         }
@@ -157,9 +159,6 @@ class UsbTransport private constructor(
 
             sendPacket(contPacket)
         }
-
-        // Receive response
-        return receiveResponse(cid)
     }
 
     private fun receiveResponse(expectedCid: Int): ByteArray {
