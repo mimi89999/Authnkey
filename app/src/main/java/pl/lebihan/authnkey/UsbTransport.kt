@@ -386,6 +386,7 @@ class UsbTransport private constructor(
                 0x349e,  // Token2
                 0x4c4d,  // Unknown
                 0x534c,  // SatoshiLabs
+                0x1370,  // Swissbit
             )
 
             val nameMatch = device.productName?.let {
