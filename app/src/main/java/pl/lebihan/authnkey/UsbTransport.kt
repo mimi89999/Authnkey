@@ -104,7 +104,7 @@ class UsbTransport private constructor(
     ): ByteArray = withContext(Dispatchers.IO) {
         // CTAPHID_CBOR command
         sendRequest(channelId, CMD_CBOR, command)
-        receiveResponse(channelId)
+        receiveResponse(channelId, onKeepalive)
     }
 
     private fun sendRequest(cid: Int, cmd: Int, data: ByteArray) {
@@ -161,7 +161,10 @@ class UsbTransport private constructor(
         }
     }
 
-    private fun receiveResponse(expectedCid: Int): ByteArray {
+    private fun receiveResponse(
+        expectedCid: Int,
+        onKeepalive: (KeepaliveStatus) -> Unit = {},
+    ): ByteArray {
         val responseData = mutableListOf<Byte>()
         var expectedLen = 0
         var receivedLen = 0
@@ -194,9 +197,7 @@ class UsbTransport private constructor(
 
             // Handle KEEPALIVE messages (0x3B | 0x80 = 0xBB)
             if (cmdOrSeq == (CMD_KEEPALIVE or 0x80)) {
-                // Keepalive status is in the data
-                // 0x01 = processing, 0x02 = user presence needed
-                // Just continue waiting
+                if (received >= 8) KeepaliveStatus.fromCode(packet[7])?.let(onKeepalive)
                 continue
             }
 
