@@ -207,4 +207,13 @@
     <string name="instruction_usb_permission_denied_no_nfc"></string>
     <string name="hint_nfc_off"></string>
     <string name="action_turn_on_nfc"></string>
+    <string name="device_info_option_setMinPINLength"></string>
+    <string name="device_info_option_alwaysUv"></string>
+    <string name="device_info_option_noMcGaPermissionsWithClientPin"></string>
+    <string name="provider_not_supported"></string>
+    <string name="drag_handle_desc"></string>
+    <string name="checking_cred_mgmt"></string>
+    <string name="device_info_option_makeCredUvNotRqd"></string>
+    <string name="credential_progress_rp_count"></string>
+    <string name="credential_progress_hold_key"></string>
 </resources>
