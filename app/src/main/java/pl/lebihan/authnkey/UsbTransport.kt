@@ -179,7 +179,11 @@ class UsbTransport private constructor(
         while (true) {
             // The key sends keepalives while it's busy or waiting for a touch, and
             // ends the request itself if the user doesn't respond in time
-            val packet = receivePacket() ?: throw TransportError.ResponseTimeout()
+            val packet = receivePacket() ?: run {
+                // A late response could be mistaken for the response to the next request
+                close()
+                throw TransportError.ResponseTimeout()
+            }
             val received = packet.size
 
             if (received < 5) {
