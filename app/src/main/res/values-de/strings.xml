@@ -209,7 +209,7 @@
     <string name="delete">Löschen</string>
     <string name="credentials_search_hint">Seite oder Konto suchen</string>
     <string name="credentials_search_no_results">Keine passenden Zugangsdaten</string>
-    <string name="instruction_usb_permission_denied_no_nfc">USB-Zugriff verweigert. Erneut versuchen oder NFC nutzen.</string>
+    <string name="instruction_usb_permission_denied_no_nfc">USB-Zugriff verweigert. Erneut versuchen.</string>
     <string name="credential_progress_title">Lese Zugangsdaten</string>
     <string name="action_turn_on_nfc">Anschalten</string>
     <string name="hint_nfc_off">NFC ist ausgeschaltet</string>
