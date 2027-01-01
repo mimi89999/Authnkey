@@ -218,4 +218,5 @@
     <string name="device_info_option_setMinPINLength"></string>
     <string name="credential_progress_rp_count"></string>
     <string name="credential_progress_hold_key"></string>
+    <string name="btn_enable"></string>
 </resources>
