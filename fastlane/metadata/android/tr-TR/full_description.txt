@@ -1,0 +1,11 @@
+Authnkey, FIDO2 güvenlik anahtarlarınızı (YubiKey, SoloKey, Nitrokey, Token2 ve niceleri) Android üzerinde kullanmanızı sağlayan bir kimlik sağlayıcısıdır.
+
+Android'in kendisinde bu anahtarları tam olarak kullanmak her zaman mümkün değil, çünkü ne PIN girişi ne de geçiş anahtarlarını destekliyor, sadece dokunarak onaylamak mümkün.
+
+Ama Authnkey bu ihtiyacı çözer.
+
+Uygulamayı kurup cihazınızın ayarlarından etkinleştirdikten sonra, FIDO2 güvenlik anahtarınız veya akıllı kartınız, NFC veya USB üzerinden artık tam olarak geçiş anahtarı desteğine kavuşur, buna PIN ve parmak izi doğrulaması da dahil.
+
+Ayrıca uygulama üzerinden direkt olarak anahtarınızı yönetebilirsiniz, bu sayede geçiş anahtarlarını görebilir, silebilir, cihazın PIN kodunu ayarlayabilir veya değiştirebilirsiniz.
+
+Android 14 veya üstü ve FIDO2 uyumlu bir güvenlik anahtarı veya akıllı kart gerektirir.
