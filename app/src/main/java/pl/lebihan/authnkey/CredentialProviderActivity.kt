@@ -313,6 +313,38 @@ class CredentialProviderActivity : AppCompatActivity() {
         bottomSheet?.setState(state)
     }
 
+    /** Returns a callback that shows the keepalives of a single command. */
+    private fun keepaliveHandler(transport: FidoTransport): (KeepaliveStatus) -> Unit {
+        var lastStatus: KeepaliveStatus? = null
+        return { status ->
+            // The same status repeats, and setting the state again restarts its animation
+            if (status != lastStatus) {
+                lastStatus = status
+                scope.launch {
+                    // The key may have been disconnected in the meantime
+                    if (transport.isConnected) showKeyStatus(status)
+                }
+            }
+        }
+    }
+
+    private fun showKeyStatus(status: KeepaliveStatus) {
+        when (status) {
+            KeepaliveStatus.Processing -> {
+                val instruction = when (request) {
+                    is PasskeyRequest.Create -> R.string.instruction_creating
+                    is PasskeyRequest.Get -> R.string.instruction_signing_in
+                }
+                setInstruction(getString(instruction))
+                setState(CredentialBottomSheet.State.PROCESSING)
+            }
+            KeepaliveStatus.UserPresenceNeeded -> {
+                setInstruction(getString(R.string.instruction_touch_key))
+                setState(CredentialBottomSheet.State.TOUCH)
+            }
+        }
+    }
+
     private fun checkPinRequirement() {
         // For required/preferred, or discoverable flow, ask for PIN upfront to minimize NFC taps
         val isDiscoverable = (request as? PasskeyRequest.Get)?.isDiscoverable == true
@@ -1001,15 +1033,8 @@ class CredentialProviderActivity : AppCompatActivity() {
             extensions = ctapExtensions.ifEmpty { null },
         )
 
-        runOnUiThread {
-            if (transport.transportType == TransportType.USB) {
-                setInstruction(getString(R.string.instruction_touch_key))
-                setState(CredentialBottomSheet.State.TOUCH)
-            }
-        }
-
         val response = withContext(Dispatchers.IO) {
-            transport.sendCtapCommand(command)
+            transport.sendCtapCommand(command, keepaliveHandler(transport))
         }
 
         val result = FidoCommands.parseMakeCredentialResponse(response)
@@ -1250,15 +1275,8 @@ class CredentialProviderActivity : AppCompatActivity() {
             extensions = hmacSecretExtensions,
         )
 
-        runOnUiThread {
-            if (transport.transportType == TransportType.USB) {
-                setInstruction(getString(R.string.instruction_touch_key))
-                setState(CredentialBottomSheet.State.TOUCH)
-            }
-        }
-
         val response = withContext(Dispatchers.IO) {
-            transport.sendCtapCommand(command)
+            transport.sendCtapCommand(command, keepaliveHandler(transport))
         }
 
         val result = FidoCommands.parseGetAssertionResponse(response)
