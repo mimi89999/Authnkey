@@ -4,6 +4,8 @@ import android.nfc.Tag
 import android.nfc.TagLostException
 import android.nfc.tech.IsoDep
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -62,6 +64,8 @@ class NfcTransport private constructor(private val isoDep: IsoDep) : FidoTranspo
     // CLA, INS, P1, P2, a 3 byte Lc and a 2 byte Le have to fit alongside the payload
     private val maxMessageSize = minOf(isoDep.maxTransceiveLength - 9, 0xFFFF)
 
+    private val commandMutex = Mutex()
+
     override fun reclaimConnection() {
         if (!isConnected) {
             throw AuthnkeyError.NotConnected()
@@ -100,60 +104,62 @@ class NfcTransport private constructor(private val isoDep: IsoDep) : FidoTranspo
     override suspend fun sendCtapCommand(
         command: ByteArray,
         onKeepalive: (KeepaliveStatus) -> Unit,
-    ): ByteArray = withContext(Dispatchers.IO) {
-        if (command.size > maxMessageSize) {
-            throw TransportError.MessageTooLarge(command.size, maxMessageSize)
-        }
-
-        // Wrap CTAP command in ISO 7816-4 APDU
-        val apdu = buildApdu(command)
-
-        var response = try {
-            isoDep.transceive(apdu)
-        } catch (e: Exception) {
-            close()
-            throw e as? TagLostException
-                ?: TagLostException("NFC transfer failed").apply { initCause(e) }
-        }
-
-        // Handle response chaining (if response is larger than single frame)
-        val fullResponse = mutableListOf<Byte>()
-
-        while (true) {
-            if (response.size < 2) {
-                throw TransportError.ProtocolViolation(
-                    "Response of ${response.size} bytes carries no status word"
-                )
+    ): ByteArray = commandMutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (command.size > maxMessageSize) {
+                throw TransportError.MessageTooLarge(command.size, maxMessageSize)
             }
 
-            // Add data (excluding status bytes)
-            val sw = statusWord(response)
-            fullResponse.addAll(response.dropLast(2))
+            // Wrap CTAP command in ISO 7816-4 APDU
+            val apdu = buildApdu(command)
 
-            if (fullResponse.size > 0xFFFF) {
-                throw TransportError.ProtocolViolation(
-                    "Response exceeds the APDU limit of 65535 bytes"
-                )
-            }
-
-            // Success - the response is complete
-            if (sw == SW_NO_ERROR) break
-
-            if ((sw and 0xFF00) != SW1_MORE_DATA) {
-                throw TransportError.ApduError(sw)
-            }
-
-            // More data available - send GET RESPONSE
-            response = try {
-                isoDep.transceive(GET_RESPONSE_HEADER + (sw and 0xFF).toByte())
+            var response = try {
+                isoDep.transceive(apdu)
             } catch (e: Exception) {
                 close()
                 throw e as? TagLostException
                     ?: TagLostException("NFC transfer failed").apply { initCause(e) }
             }
-        }
 
-        fullResponse.toByteArray()
+            // Handle response chaining (if response is larger than single frame)
+            val fullResponse = mutableListOf<Byte>()
+
+            while (true) {
+                if (response.size < 2) {
+                    throw TransportError.ProtocolViolation(
+                        "Response of ${response.size} bytes carries no status word"
+                    )
+                }
+
+                // Add data (excluding status bytes)
+                val sw = statusWord(response)
+                fullResponse.addAll(response.dropLast(2))
+
+                if (fullResponse.size > 0xFFFF) {
+                    throw TransportError.ProtocolViolation(
+                        "Response exceeds the APDU limit of 65535 bytes"
+                    )
+                }
+
+                // Success - the response is complete
+                if (sw == SW_NO_ERROR) break
+
+                if ((sw and 0xFF00) != SW1_MORE_DATA) {
+                    throw TransportError.ApduError(sw)
+                }
+
+                // More data available - send GET RESPONSE
+                response = try {
+                    isoDep.transceive(GET_RESPONSE_HEADER + (sw and 0xFF).toByte())
+                } catch (e: Exception) {
+                    close()
+                    throw e as? TagLostException
+                        ?: TagLostException("NFC transfer failed").apply { initCause(e) }
+                }
+            }
+
+            fullResponse.toByteArray()
+        }
     }
 
     override fun close() {

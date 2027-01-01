@@ -2,6 +2,8 @@ package pl.lebihan.authnkey
 
 import android.hardware.usb.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -58,6 +60,7 @@ class UsbTransport private constructor(
     override val transportType = TransportType.USB
 
     private var channelId: Int = CID_BROADCAST
+    private val commandMutex = Mutex()
     @Volatile
     private var _isConnected = true
 
@@ -101,10 +104,12 @@ class UsbTransport private constructor(
     override suspend fun sendCtapCommand(
         command: ByteArray,
         onKeepalive: (KeepaliveStatus) -> Unit,
-    ): ByteArray = withContext(Dispatchers.IO) {
-        // CTAPHID_CBOR command
-        sendRequest(channelId, CMD_CBOR, command)
-        receiveResponse(channelId, onKeepalive)
+    ): ByteArray = commandMutex.withLock {
+        withContext(Dispatchers.IO) {
+            // CTAPHID_CBOR command
+            sendRequest(channelId, CMD_CBOR, command)
+            receiveResponse(channelId, onKeepalive)
+        }
     }
 
     private fun sendRequest(cid: Int, cmd: Int, data: ByteArray) {
