@@ -171,18 +171,10 @@ class UsbTransport private constructor(
         var expectedSeq = 0
         var isFirst = true
 
-        // Use longer timeout for operations that need user presence
-        val startTime = System.currentTimeMillis()
-        val maxWaitTime = 30000L // 30 seconds for user to touch the key
-
         while (true) {
-            // Check if we've exceeded max wait time
-            if (System.currentTimeMillis() - startTime > maxWaitTime) {
-                throw TransportError.ResponseTimeout()
-            }
-
-            // Timeout on this read, but keep trying if within max wait time
-            val packet = receivePacket() ?: continue
+            // The key sends keepalives while it's busy or waiting for a touch, and
+            // ends the request itself if the user doesn't respond in time
+            val packet = receivePacket() ?: throw TransportError.ResponseTimeout()
             val received = packet.size
 
             if (received < 5) {
