@@ -12,7 +12,6 @@ interface FidoTransport {
      * Throws [AuthnkeyError.NotConnected] if the connection has been lost
      * (e.g. another app claimed the USB interface, or an NFC tag moved out of range).
      */
-    @Throws(AuthnkeyError.NotConnected::class)
     fun reclaimConnection()
 
     /**
@@ -28,7 +27,6 @@ interface FidoTransport {
      * @param command The CTAP command byte followed by any CBOR-encoded parameters.
      * @return The CTAP status byte followed by any response data.
      */
-    @Throws(Exception::class)
     suspend fun sendCtapCommand(
         command: ByteArray,
         onKeepalive: (KeepaliveStatus) -> Unit = {},
