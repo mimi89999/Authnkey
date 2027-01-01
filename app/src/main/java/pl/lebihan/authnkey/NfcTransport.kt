@@ -97,7 +97,10 @@ class NfcTransport private constructor(private val isoDep: IsoDep) : FidoTranspo
         }
     }
 
-    override suspend fun sendCtapCommand(command: ByteArray): ByteArray = withContext(Dispatchers.IO) {
+    override suspend fun sendCtapCommand(
+        command: ByteArray,
+        onKeepalive: (KeepaliveStatus) -> Unit,
+    ): ByteArray = withContext(Dispatchers.IO) {
         if (command.size > maxMessageSize) {
             throw TransportError.MessageTooLarge(command.size, maxMessageSize)
         }

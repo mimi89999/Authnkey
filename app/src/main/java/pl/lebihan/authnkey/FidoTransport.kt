@@ -15,8 +15,24 @@ interface FidoTransport {
     @Throws(AuthnkeyError.NotConnected::class)
     fun reclaimConnection()
 
+    /**
+     * Sends [command] and waits for the authenticator's final response.
+     *
+     * Transports that support keepalives call [onKeepalive] for each recognized
+     * update while the command is pending. The same status may repeat, and a
+     * command may complete without any updates.
+     *
+     * The callback runs on the transport's I/O thread. Return promptly so the
+     * transport can read the next USB packet or poll the NFC authenticator.
+     *
+     * @param command The CTAP command byte followed by any CBOR-encoded parameters.
+     * @return The CTAP status byte followed by any response data.
+     */
     @Throws(Exception::class)
-    suspend fun sendCtapCommand(command: ByteArray): ByteArray
+    suspend fun sendCtapCommand(
+        command: ByteArray,
+        onKeepalive: (KeepaliveStatus) -> Unit = {},
+    ): ByteArray
 
     fun close()
 }

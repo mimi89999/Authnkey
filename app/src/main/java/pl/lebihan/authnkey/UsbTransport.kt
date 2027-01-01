@@ -97,7 +97,10 @@ class UsbTransport private constructor(
         auxiliaryInterfaces.forEach { connection.claimInterface(it, true) }
     }
 
-    override suspend fun sendCtapCommand(command: ByteArray): ByteArray = withContext(Dispatchers.IO) {
+    override suspend fun sendCtapCommand(
+        command: ByteArray,
+        onKeepalive: (KeepaliveStatus) -> Unit,
+    ): ByteArray = withContext(Dispatchers.IO) {
         // CTAPHID_CBOR command
         sendRaw(channelId, CMD_CBOR, command)
     }

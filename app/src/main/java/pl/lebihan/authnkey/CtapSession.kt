@@ -27,8 +27,16 @@ class CtapSession private constructor(
         }
     }
 
-    suspend fun sendCtapCommand(command: ByteArray): ByteArray =
-        transport.sendCtapCommand(command)
+    /**
+     * Sends a raw CTAP [command] and returns the response, including its status byte.
+     *
+     * [onKeepalive] receives progress updates for this command only. See
+     * [FidoTransport.sendCtapCommand] for callback timing and threading.
+     */
+    suspend fun sendCtapCommand(
+        command: ByteArray,
+        onKeepalive: (KeepaliveStatus) -> Unit = {},
+    ): ByteArray = transport.sendCtapCommand(command, onKeepalive)
 
     fun reclaimConnection() = transport.reclaimConnection()
 
