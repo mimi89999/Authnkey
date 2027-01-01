@@ -209,4 +209,13 @@
     <string name="error_pin_blocked"></string>
     <string name="pin_set_success_title"></string>
     <string name="enumerating_rps"></string>
+    <string name="credential_progress_rp_count"></string>
+    <string name="device_info_option_setMinPINLength"></string>
+    <string name="device_info_option_makeCredUvNotRqd"></string>
+    <string name="device_info_option_noMcGaPermissionsWithClientPin"></string>
+    <string name="credential_progress_hold_key"></string>
+    <string name="device_info_option_alwaysUv"></string>
+    <string name="drag_handle_desc"></string>
+    <string name="checking_cred_mgmt">Verificando o suporte de gestão de credenciais…</string>
+    <string name="provider_not_supported"></string>
 </resources>
