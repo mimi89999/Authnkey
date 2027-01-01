@@ -209,4 +209,13 @@
     <string name="instruction_verifying_pin">PINを確認中…</string>
     <string name="nfc_error">NFCエラー: %1$s</string>
     <string name="instruction_signing_in">ログイン中…</string>
+    <string name="checking_cred_mgmt">認証情報管理のサポート状況を確認しています…</string>
+    <string name="device_info_option_makeCredUvNotRqd"></string>
+    <string name="device_info_option_noMcGaPermissionsWithClientPin"></string>
+    <string name="drag_handle_desc"></string>
+    <string name="device_info_option_alwaysUv"></string>
+    <string name="provider_not_supported"></string>
+    <string name="device_info_option_setMinPINLength"></string>
+    <string name="credential_progress_rp_count"></string>
+    <string name="credential_progress_hold_key"></string>
 </resources>
