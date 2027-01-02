@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Authnkey" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.Authnkey" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar">
         <item name="android:statusBarColor">?android:colorBackground</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:navigationBarColor">?android:colorBackground</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>
 
-    <style name="Theme.Authnkey.Dialog" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.Authnkey.Dialog" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar">
         <item name="android:windowBackground">?android:colorBackground</item>
         <item name="android:statusBarColor">?android:colorBackground</item>
         <item name="android:windowLightStatusBar">true</item>
@@ -16,7 +16,7 @@
     </style>
 
     <!-- Transparent activity for bottom sheet -->
-    <style name="Theme.Authnkey.Transparent" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.Authnkey.Transparent" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowContentOverlay">@null</item>

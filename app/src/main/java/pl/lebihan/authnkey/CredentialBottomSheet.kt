@@ -20,6 +20,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.MaterialColors
 
 class CredentialBottomSheet : BottomSheetDialogFragment() {
 
@@ -195,6 +196,9 @@ class CredentialBottomSheet : BottomSheetDialogFragment() {
 
         iconStatus.setImageResource(iconRes)
         iconBackground.backgroundTintList = null
+        iconStatus.imageTintList = ColorStateList.valueOf(
+            MaterialColors.getColor(iconStatus, com.google.android.material.R.attr.colorOnPrimaryContainer)
+        )
 
         when (state) {
             State.WAITING, State.TOUCH, State.BIOMETRIC -> startPulse()
@@ -202,7 +206,16 @@ class CredentialBottomSheet : BottomSheetDialogFragment() {
                 iconBackground.backgroundTintList = ColorStateList.valueOf(
                     ContextCompat.getColor(iconBackground.context, R.color.warning_container)
                 )
+                iconStatus.imageTintList = null
                 startPulse(750)
+            }
+            State.ERROR -> {
+                iconBackground.backgroundTintList = ColorStateList.valueOf(
+                    MaterialColors.getColor(iconBackground, com.google.android.material.R.attr.colorErrorContainer)
+                )
+                iconStatus.imageTintList = ColorStateList.valueOf(
+                    MaterialColors.getColor(iconStatus, com.google.android.material.R.attr.colorOnErrorContainer)
+                )
             }
             else -> {}
         }

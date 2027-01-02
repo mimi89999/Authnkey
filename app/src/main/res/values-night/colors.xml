@@ -7,7 +7,6 @@
     <!-- Provider status - not enabled (dark theme) -->
     <color name="provider_not_enabled_background">#BF360C</color>
     <color name="provider_not_enabled_text">#FFCC80</color>
-    <color name="provider_button_outline">#60D0BCFF</color>
     
     <!-- Provider status - not supported (dark theme) -->
     <color name="provider_not_supported_background">#B71C1C</color>
@@ -19,9 +18,6 @@
     
     <!-- Tag lost warning state -->
     <color name="warning_container">#7C2D12</color>
-    
-    <!-- Delete/destructive action -->
-    <color name="destructive_action">#E57373</color>
     
     <!-- Letter avatar colors for dark theme (slightly muted backgrounds, lighter text) -->
     <array name="avatar_background_colors">
