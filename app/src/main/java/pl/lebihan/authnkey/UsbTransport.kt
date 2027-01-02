@@ -2,6 +2,10 @@ package pl.lebihan.authnkey
 
 import android.hardware.usb.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -58,6 +62,7 @@ class UsbTransport private constructor(
     override val transportType = TransportType.USB
 
     private var channelId: Int = CID_BROADCAST
+    private val commandMutex = Mutex()
     @Volatile
     private var _isConnected = true
 
@@ -101,10 +106,12 @@ class UsbTransport private constructor(
     override suspend fun sendCtapCommand(
         command: ByteArray,
         onKeepalive: (KeepaliveStatus) -> Unit,
-    ): ByteArray = withContext(Dispatchers.IO) {
-        // CTAPHID_CBOR command
-        sendRequest(channelId, CMD_CBOR, command)
-        receiveResponse(channelId, onKeepalive)
+    ): ByteArray = commandMutex.withLock {
+        withContext(Dispatchers.IO) {
+            // CTAPHID_CBOR command
+            sendRequest(channelId, CMD_CBOR, command)
+            receiveResponse(channelId, onKeepalive)
+        }
     }
 
     private fun sendRequest(cid: Int, cmd: Int, data: ByteArray) {
@@ -161,7 +168,7 @@ class UsbTransport private constructor(
         }
     }
 
-    private fun receiveResponse(
+    private suspend fun receiveResponse(
         expectedCid: Int,
         onKeepalive: (KeepaliveStatus) -> Unit = {},
     ): ByteArray {
@@ -174,7 +181,11 @@ class UsbTransport private constructor(
         while (true) {
             // The key sends keepalives while it's busy or waiting for a touch, and
             // ends the request itself if the user doesn't respond in time
-            val packet = receivePacket() ?: throw TransportError.ResponseTimeout()
+            val packet = receivePacket() ?: run {
+                // A late response could be mistaken for the response to the next request
+                close()
+                throw TransportError.ResponseTimeout()
+            }
             val received = packet.size
 
             if (received < 5) {
@@ -189,7 +200,12 @@ class UsbTransport private constructor(
 
             // Handle KEEPALIVE messages (0x3B | 0x80 = 0xBB)
             if (cmdOrSeq == (CMD_KEEPALIVE or 0x80)) {
-                if (received >= 8) KeepaliveStatus.fromCode(packet[7])?.let(onKeepalive)
+                if (currentCoroutineContext().isActive) {
+                    if (received >= 8) KeepaliveStatus.fromCode(packet[7])?.let(onKeepalive)
+                } else {
+                    // CANCEL has no response of its own. Keep reading the original response.
+                    sendRequest(expectedCid, CMD_CANCEL, byteArrayOf())
+                }
                 continue
             }
 
@@ -297,6 +313,7 @@ class UsbTransport private constructor(
         private const val CID_BROADCAST = 0xFFFFFFFF.toInt()
         private const val CMD_INIT = 0x06
         private const val CMD_CBOR = 0x10
+        private const val CMD_CANCEL = 0x11
         private const val CMD_KEEPALIVE = 0x3B
         private const val CMD_ERROR = 0x3F
         private const val TIMEOUT_MS = 5000
